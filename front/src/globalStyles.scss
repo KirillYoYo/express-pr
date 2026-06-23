@@ -1,0 +1,30 @@
+@use './styles/variables' as *; // общие sass‑переменные (палитра, радиусы, шрифты)
+@use './styles/theme'; // подключаем тему, чтобы на :root появились CSS‑переменные
+
+.app-menu {
+    display: flex;
+    justify-content: space-around;
+    position: relative;
+    z-index: 3;
+
+    > div {
+        cursor: pointer;
+        padding: 10px 0;
+    }
+}
+
+html,
+body,
+#root,
+.ant-layout {
+    height: 100%;
+}
+
+body {
+    margin: 0;
+    padding: 0;
+    min-height: 100%;
+    font-family: $font-family-base;
+    background-color: var(--bg);
+    color: var(--text);
+}
