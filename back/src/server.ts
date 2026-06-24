@@ -1,9 +1,13 @@
 import * as express from 'express';
 import { Express, Request, Response } from 'express';
+import { errorHandler } from './middleWares/error.middlewares';
+import 'dotenv/config';
+
 const cors = require('cors');
 const helmet = require('helmet');
 const morgan = require('morgan');
-import 'dotenv/config';
+
+import jobRoutes from './routes/jobs.routes';
 
 const app: Express = express();
 const port = process.env.PORT || 3000;
@@ -16,9 +20,20 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
 // Routes
-app.get('/', (req: Request, res: Response) => {
+app.get('/healths', (req: Request, res: Response) => {
   res.json({ message: 'Express + TypeScript Server' });
 });
+
+app.use('/api/jobs', jobRoutes);
+
+// Обработка 404
+app.use((req, res) => {
+  res.status(404).json({
+    error: 'Маршрут не найден'
+  });
+});
+
+app.use(errorHandler);
 
 // Start server
 app.listen(port, () => {
