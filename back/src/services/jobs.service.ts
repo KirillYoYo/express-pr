@@ -46,30 +46,29 @@ const processJob = async (job: Job): Promise<void> => {
 
   const chunkSize = 5;
 
+  const controller = new AbortController();
+  const signal = controller.signal;
+
   for (let i = 0; i < urls.length; i += chunkSize) {
-    // Проверка перед чанком
-    if (jobRepository.getActiveJob() !== job.id) {
+    if (signal.aborted || jobRepository.getActiveJob() !== job.id) {
       jobRepository.cancelPendingUrls(job.id);
-      // todo при смене активной джоб'ы нужно ли ставить cancelled?
       jobRepository.updateJobStatus(job.id, 'cancelled');
       return;
     }
-    if (jobRepository.findJobById(job.id)?.status === 'cancelled') {
-      return;
-    }
 
-    // Берем чанк (до 5 URL)
     const chunk = urls.slice(i, i + chunkSize);
 
-    // Обрабатываем чанк параллельно
     await Promise.all(
       chunk.map(async (curUrl) => {
-        const currentJob = jobRepository.findJobById(job.id);
-
-        if (currentJob?.status === 'cancelled') {
-          return
+        if (signal.aborted || jobRepository.getActiveJob() !== job.id) {
+          controller.abort();
+          jobRepository.updateJobUrl(job.id, curUrl.id, { status: 'cancelled' });
+          return;
         }
+
+        const currentJob = jobRepository.findJobById(job.id);
         if (jobRepository.getActiveJob() !== currentJob?.id) {
+          controller.abort();
           jobRepository.updateJobUrl(job.id, curUrl.id, { status: 'cancelled' });
           return;
         }
@@ -82,14 +81,37 @@ const processJob = async (job: Job): Promise<void> => {
             startedAt: new Date(startTime),
           });
 
+          if (signal.aborted || jobRepository.getActiveJob() !== job.id) {
+            controller.abort();
+            jobRepository.updateJobUrl(job.id, curUrl.id, { status: 'cancelled' });
+            return;
+          }
+
           const res = await fetch(curUrl.url, {
             method: 'HEAD',
-            signal: AbortSignal.timeout(5000),
+            signal: signal,
           });
-          await randomDelay()
+
+          if (signal.aborted || jobRepository.getActiveJob() !== job.id) {
+            controller.abort();
+            jobRepository.updateJobUrl(job.id, curUrl.id, { status: 'cancelled' });
+            return;
+          }
+
+          try {
+            await randomDelayWithSignal(signal);
+          } catch (error) {
+            jobRepository.updateJobUrl(job.id, curUrl.id, { status: 'cancelled' });
+            return;
+          }
+
+          if (signal.aborted || jobRepository.getActiveJob() !== job.id) {
+            controller.abort();
+            jobRepository.updateJobUrl(job.id, curUrl.id, { status: 'cancelled' });
+            return;
+          }
 
           const duration = Date.now() - startTime;
-
           jobRepository.updateJobUrl(job.id, curUrl.id, {
             status: res.ok ? 'success' : 'error',
             httpStatus: res.status,
@@ -99,9 +121,12 @@ const processJob = async (job: Job): Promise<void> => {
           });
 
         } catch (error: any) {
-          const duration = Date.now() - startTime;
+          if (signal.aborted || error.name === 'AbortError') {
+            jobRepository.updateJobUrl(job.id, curUrl.id, { status: 'cancelled' });
+            return;
+          }
 
-          // Обновляем URL при ошибке
+          const duration = Date.now() - startTime;
           jobRepository.updateJobUrl(job.id, curUrl.id, {
             status: 'error',
             errorMessage: error.message,
@@ -113,18 +138,33 @@ const processJob = async (job: Job): Promise<void> => {
       })
     );
 
-    // ⭐ Ждем пустой промис перед следующим чанком
+    if (signal.aborted || jobRepository.getActiveJob() !== job.id) {
+      console.log('NOT ACTIVE JOB AFTER CHUNK');
+      jobRepository.cancelPendingUrls(job.id);
+      jobRepository.updateJobStatus(job.id, 'cancelled');
+      return;
+    }
+
     await new Promise(resolve => setTimeout(resolve, 0));
   }
 
-  const curJob = getJobById(job.id)
-  if (!curJob) {
-    return
+  if (signal.aborted || jobRepository.getActiveJob() !== job.id) {
+    jobRepository.cancelPendingUrls(job.id);
+    jobRepository.updateJobStatus(job.id, 'cancelled');
+    return;
   }
+
   jobRepository.updateJobStatus(job.id, 'completed');
 };
 
-function randomDelay (): Promise<void> {
-  const delayMs = Math.random() * 10000; // 0-10000 мс
-  return new Promise(resolve => setTimeout(resolve, delayMs));
+function randomDelayWithSignal (signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const delayMs = Math.random() * 10000;
+    const timeoutId = setTimeout(resolve, delayMs);
+
+    signal.addEventListener('abort', () => {
+      clearTimeout(timeoutId);
+      reject(new Error('Delay cancelled'));
+    });
+  });
 };
