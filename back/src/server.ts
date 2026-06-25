@@ -1,15 +1,18 @@
 import * as express from 'express';
 import { Express, Request, Response } from 'express';
 import { errorHandler } from './middleWares/error.middlewares';
-import 'dotenv/config';
 
 const cors = require('cors');
 const helmet = require('helmet');
 const morgan = require('morgan');
+const dotenv =  require('dotenv');
+const path = require('path');
 
 import jobRoutes from './routes/jobs.routes';
 
 const app: Express = express();
+dotenv.config({ path: path.join(__dirname, '../../.env') });
+
 const port = process.env.PORT || 3000;
 
 // Middleware

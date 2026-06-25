@@ -1,0 +1,32 @@
+version: '3.8'
+
+services:
+  back:
+    build: ./back
+    container_name: back-app
+    ports:
+      - "${BACKEND_PORT}:${BACKEND_PORT}"
+    environment:
+      - PORT=${BACKEND_PORT}
+      - NODE_ENV=development
+    volumes:
+      - ./back:/app
+      - /app/node_modules
+    env_file:
+      - ./.env
+
+  front:
+    build: ./front
+    container_name: front-app
+    ports:
+      - "${FRONTEND_PORT}:${FRONTEND_PORT}"
+    environment:
+      - NODE_ENV=development
+      - FRONTEND_PORT=${FRONTEND_PORT}
+    volumes:
+      - ./front:/app
+      - /app/node_modules
+    env_file:
+      - ./.env
+    depends_on:
+      - back
