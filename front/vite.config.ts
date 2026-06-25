@@ -17,13 +17,6 @@ export default defineConfig({
         outDir: 'dist',
         sourcemap: true,
     },
-    css: {
-        preprocessorOptions: {
-            scss: {
-                additionalData: `@use "@/styles/variables.scss";`,
-            },
-        },
-    },
     resolve: {
         alias: {
             '@': '/src',
